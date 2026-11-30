@@ -7,7 +7,7 @@
 同一份 `tasks.json` 配置可在任意 Android 项目中复用：脚本按当前目录自动探测 `applicationId`、flavor 与 build type，无需逐项目配置。
 
 ```
-zed-android-task {install|run} [variant]
+zed-android-task {install|run|apk} [variant]
 zed-android-task {pidcat|logcat|tlog} [package]
 zed-android-task preview <file.kt> [options]
 ```
@@ -24,6 +24,7 @@ ln -s ~/Projects/GitHubProjects/zed-android-task/zed-android-task ~/.local/bin/z
 | 命令 | 依赖 |
 | --- | --- |
 | `install` / `run` | 项目根目录下的 `gradlew` / `gradlew.bat`、`adb` |
+| `apk` | 项目根目录下的 `gradlew` / `gradlew.bat` |
 | `pidcat` | [`pidcat`](https://github.com/JakeWharton/pidcat) |
 | `logcat` | `adb` |
 | `tlog` | [`tlog`](https://github.com/ryans233/tlog) |
@@ -53,6 +54,7 @@ C:\src\zed-android-task\zed-android-task.cmd run qaDebug
 | --- | --- |
 | `install [variant]` | `exec ./gradlew assemble<Variant> install<Variant>`，构建并以 `exec` 替换当前进程 |
 | `run [variant]` | 构建安装后，用 `adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1` 启动 launcher |
+| `apk [variant]` | 执行 `./gradlew assemble<Variant>`，随后在系统文件管理器中定位 `app/build/outputs/apk/<flavor>/<buildType>/` 下最新的 APK（macOS 为 Finder） |
 | `pidcat [package]` | `exec pidcat <pkg>` |
 | `logcat [package]` | `adb logcat -v color --pid=$(adb shell pidof -s <pkg>) '*:V'` |
 | `tlog [package]` | `exec tlog --filter package:<pkg>` |
@@ -129,6 +131,13 @@ zed-android-task preview app/src/main/java/.../HomeScreen.kt
     "hide": "on_success",
   },
   {
+    "label": "Android: Package qaDebug and Reveal in Finder",
+    "command": "zed-android-task apk qaDebug",
+    "allow_concurrent_runs": false,
+    "use_new_terminal": false,
+    "hide": "on_success",
+  },
+  {
     "label": "Android: pidcat qaDebug",
     "command": "zed-android-task pidcat com.example.app.test",
     "use_new_terminal": true,
@@ -169,6 +178,7 @@ zed-android-task preview app/src/main/java/.../HomeScreen.kt
 要点：
 
 - `run <variant>` 一次性完成构建、安装、启动，适合与 `hide: "on_success"` 配合；
+- `apk <variant>` 只构建、不接触设备，并在系统文件管理器中定位 APK，适合与 `hide: "on_success"` 配合；
 - `pidcat`/`logcat`/`tlog` 传显式包名可省略探测开销，且在自动探测失败时仍可用；
 - 日志类任务用 `use_new_terminal: true`，避免占用构建终端；
 - `install`/`run`/`pidcat`/`logcat`/`tlog` 内部用 `exec` 替换进程；`install` 之后不会执行同一任务的后续命令，需要“装完即跑”请用 `run`；

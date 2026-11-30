@@ -5,12 +5,15 @@
 # entries work in any Android project -- no per-project config needed.
 #
 # Usage:
-#   zed-android-task {install|run} [variant]
+#   zed-android-task {install|run|apk} [variant]
 #   zed-android-task {pidcat|logcat|tlog} [package]
 #   zed-android-task preview <file.kt> [options]
 #
-# install/run: variant defaults to "debug". For multi-flavor projects,
+# install/run/apk: variant defaults to "debug". For multi-flavor projects,
 #   pass the full variant name, e.g. "apiDevDebug", "productionRelease".
+#
+# apk: build the variant without installing, then reveal the APK in the
+#   platform file manager (Finder on macOS).
 #
 # pidcat/logcat/tlog: package auto-detected when omitted; pass a literal
 #   package name to override (e.g. "com.example.app").
@@ -33,6 +36,11 @@ is_windows() {
         MINGW*|MSYS*|CYGWIN*) return 0 ;;
     esac
     return 1
+}
+
+# True on macOS (Darwin).
+is_macos() {
+    [[ "$(uname -s 2>/dev/null)" == "Darwin" ]]
 }
 
 # Populate PYTHON with a working Python 3 command (array, may be `py -3`).
@@ -752,6 +760,20 @@ pid_of() {
     adb shell pidof -s "$1" 2>/dev/null | tr -d '\r\n'
 }
 
+# Reveal a file in the platform file manager (Finder on macOS).
+reveal_file() {
+    local file="$1"
+    if is_windows; then
+        explorer.exe /select,"$(cygpath -w "$file")" >/dev/null 2>&1 || true
+    elif is_macos; then
+        open -R "$file"
+    elif command -v xdg-open >/dev/null 2>&1; then
+        xdg-open "$(dirname "$file")" >/dev/null 2>&1 || true
+    else
+        echo "APK: $file"
+    fi
+}
+
 # --- Main ---
 
 main() {
@@ -759,7 +781,7 @@ main() {
     local arg="${2:-}"
 
     if [[ -z "$cmd" ]]; then
-        echo "Usage: zed-android-task {install|run} [variant]" >&2
+        echo "Usage: zed-android-task {install|run|apk} [variant]" >&2
         echo "       zed-android-task {pidcat|logcat|tlog} [package]" >&2
         echo "       zed-android-task preview <file.kt> [options]" >&2
     fi
@@ -783,6 +805,31 @@ main() {
                 fi
                 exec adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
             fi
+            ;;
+        apk)
+            local variant="${arg:-debug}"
+            parse_variant "$variant" || return 1
+            detect_gradlew || return 1
+
+            "${GRADLEW[@]}" "assemble${VARIANT_TASK_CAP}" || exit 1
+
+            local apk_dir="app/build/outputs/apk"
+            if [[ -n "$VARIANT_FLAVOR" ]]; then
+                apk_dir="$apk_dir/$VARIANT_FLAVOR"
+            fi
+            apk_dir="$apk_dir/$VARIANT_BUILD_TYPE"
+
+            local apk=""
+            if [[ -d "$apk_dir" ]]; then
+                apk=$(ls -t "$apk_dir"/*.apk 2>/dev/null | head -n 1 || true)
+            fi
+            if [[ -z "$apk" ]]; then
+                echo "Error: no APK found under $apk_dir" >&2
+                exit 1
+            fi
+
+            echo "APK: $apk"
+            reveal_file "$apk"
             ;;
         pidcat)
             local pcat
@@ -833,7 +880,7 @@ main() {
             do_preview "$@"
             ;;
         *)
-            echo "Usage: zed-android-task {install|run} [variant]" >&2
+            echo "Usage: zed-android-task {install|run|apk} [variant]" >&2
             echo "       zed-android-task {pidcat|logcat|tlog} [package]" >&2
             echo "       zed-android-task preview <file.kt> [options]" >&2
             exit 1

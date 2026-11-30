@@ -7,7 +7,7 @@ Reusable Android task script (bash) for [Zed](https://zed.dev).
 One `tasks.json` works across any Android project: the script auto-detects `applicationId`, flavor and build type from the current directory — no per-project configuration.
 
 ```
-zed-android-task {install|run} [variant]
+zed-android-task {install|run|apk} [variant]
 zed-android-task {pidcat|logcat|tlog} [package]
 zed-android-task preview <file.kt> [options]
 ```
@@ -24,6 +24,7 @@ Make sure `~/.local/bin` is on `PATH`. Dependencies:
 | Command | Requires |
 | --- | --- |
 | `install` / `run` | project-root `gradlew` / `gradlew.bat`, `adb` |
+| `apk` | project-root `gradlew` / `gradlew.bat` |
 | `pidcat` | [`pidcat`](https://github.com/JakeWharton/pidcat) |
 | `logcat` | `adb` |
 | `tlog` | [`tlog`](https://github.com/ryans233/tlog) |
@@ -53,6 +54,7 @@ C:\src\zed-android-task\zed-android-task.cmd run qaDebug
 | --- | --- |
 | `install [variant]` | `exec ./gradlew assemble<Variant> install<Variant>` — build and replace the process via `exec` |
 | `run [variant]` | Build + install, then launch the launcher with `adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1` |
+| `apk [variant]` | Build with `./gradlew assemble<Variant>`, then reveal the newest APK under `app/build/outputs/apk/<flavor>/<buildType>/` in the platform file manager (Finder on macOS) |
 | `pidcat [package]` | `exec pidcat <pkg>` |
 | `logcat [package]` | `adb logcat -v color --pid=$(adb shell pidof -s <pkg>) '*:V'` |
 | `tlog [package]` | `exec tlog --filter package:<pkg>` |
@@ -129,6 +131,13 @@ Place it in the project's `.zed/tasks.json`. Zed runs tasks in the worktree root
     "hide": "on_success",
   },
   {
+    "label": "Android: Package qaDebug and Reveal in Finder",
+    "command": "zed-android-task apk qaDebug",
+    "allow_concurrent_runs": false,
+    "use_new_terminal": false,
+    "hide": "on_success",
+  },
+  {
     "label": "Android: pidcat qaDebug",
     "command": "zed-android-task pidcat com.example.app.test",
     "use_new_terminal": true,
@@ -169,6 +178,7 @@ Place it in the project's `.zed/tasks.json`. Zed runs tasks in the worktree root
 Notes:
 
 - `run <variant>` builds, installs and launches in one go — pair it with `hide: "on_success"`;
+- `apk <variant>` builds without touching the device and reveals the APK in the platform file manager — pair it with `hide: "on_success"`;
 - passing an explicit package to `pidcat`/`logcat`/`tlog` skips detection and keeps working when auto-detection cannot resolve a package;
 - log tasks should use `use_new_terminal: true` so they do not occupy the build terminal;
 - `install`/`run`/`pidcat`/`logcat`/`tlog` replace their process via `exec`; nothing after `install` in the same task will run — use `run` when you want install-then-launch;
