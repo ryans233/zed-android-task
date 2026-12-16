@@ -7,7 +7,7 @@
 同一份 `tasks.json` 配置可在任意 Android 项目中复用：脚本按当前目录自动探测 `applicationId`、flavor 与 build type，无需逐项目配置。
 
 ```
-zed-android-task {install|run|apk} [variant]
+zed-android-task {install|run|apk} [variant] [module]
 zed-android-task {pidcat|logcat|tlog} [package]
 zed-android-task preview <file.kt> [options]
 ```
@@ -52,15 +52,17 @@ C:\src\zed-android-task\zed-android-task.cmd run qaDebug
 
 | 命令 | 行为 |
 | --- | --- |
-| `install [variant]` | `exec ./gradlew assemble<Variant> install<Variant>`，构建并以 `exec` 替换当前进程 |
-| `run [variant]` | 构建安装后，用 `adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1` 启动 launcher |
-| `apk [variant]` | 执行 `./gradlew assemble<Variant>`，随后在系统文件管理器中定位 `app/build/outputs/apk/<flavor>/<buildType>/` 下最新的 APK（macOS 为 Finder） |
+| `install [variant] [module]` | `exec ./gradlew [<module>:]assemble<Variant> [<module>:]install<Variant>`，构建并以 `exec` 替换当前进程 |
+| `run [variant] [module]` | 构建安装后，用 `adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1` 启动 launcher |
+| `apk [variant] [module]` | 执行 `./gradlew [<module>:]assemble<Variant>`，随后在系统文件管理器中定位 `<module>/build/outputs/apk/<flavor>/<buildType>/` 下最新的 APK（macOS 为 Finder） |
 | `pidcat [package]` | `exec pidcat <pkg>` |
 | `logcat [package]` | `adb logcat -v color --pid=$(adb shell pidof -s <pkg>) '*:V'` |
 | `tlog [package]` | `exec tlog --filter package:<pkg>` |
 | `preview <file.kt>` | 渲染文件中全部 `@Preview` 并拼成一张 PNG，用 Zed 打开 |
 
 `variant` 默认为 `debug`；省略 `package` 时自动探测。
+
+`module` 为可选参数。传入时（如 `zed-android-task run debug app`）Gradle 任务会限定到该模块（`:app:assembleDebug :app:installDebug`），包名与 APK 探测也会读取该模块的文件；省略时仍执行根项目下不带模块前缀的任务（覆盖所有模块），保持原有行为。
 
 ### variant 解析
 
@@ -76,8 +78,8 @@ variant 以 `debug` 或 `release` 结尾（大小写不敏感），其前缀即 
 
 ### 包名探测
 
-1. `app/build.gradle.kts` 或 `app/build.gradle` 中 `defaultConfig` 的 `applicationId`（单双引号均支持）；
-2. 回退到 `app/src/main/AndroidManifest.xml` 的 `package="…"`（为旧项目保留）；
+1. `<module>/build.gradle.kts` 或 `<module>/build.gradle` 中 `defaultConfig` 的 `applicationId`（单双引号均支持；`<module>` 默认为 `app`）；
+2. 回退到 `<module>/src/main/AndroidManifest.xml` 的 `package="…"`（为旧项目保留）；
 3. 叠加 variant 对应的 `applicationIdSuffix`：`productFlavors` 中的 flavor 块 + `buildTypes` 中的 build type 块，两者相加。
 
 flavor/build type 块识别同时支持 Kotlin DSL（`create("name") { }`、`named("name") { }`）和 Groovy DSL（`name { }`），后缀可写在同一行或块内。探测失败时会提示显式传入包名，例如 `zed-android-task logcat com.example.app`。

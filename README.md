@@ -7,7 +7,7 @@ Reusable Android task script (bash) for [Zed](https://zed.dev).
 One `tasks.json` works across any Android project: the script auto-detects `applicationId`, flavor and build type from the current directory — no per-project configuration.
 
 ```
-zed-android-task {install|run|apk} [variant]
+zed-android-task {install|run|apk} [variant] [module]
 zed-android-task {pidcat|logcat|tlog} [package]
 zed-android-task preview <file.kt> [options]
 ```
@@ -52,15 +52,17 @@ C:\src\zed-android-task\zed-android-task.cmd run qaDebug
 
 | Command | Behavior |
 | --- | --- |
-| `install [variant]` | `exec ./gradlew assemble<Variant> install<Variant>` — build and replace the process via `exec` |
-| `run [variant]` | Build + install, then launch the launcher with `adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1` |
-| `apk [variant]` | Build with `./gradlew assemble<Variant>`, then reveal the newest APK under `app/build/outputs/apk/<flavor>/<buildType>/` in the platform file manager (Finder on macOS) |
+| `install [variant] [module]` | `exec ./gradlew [<module>:]assemble<Variant> [<module>:]install<Variant>` — build and replace the process via `exec` |
+| `run [variant] [module]` | Build + install, then launch the launcher with `adb shell monkey -p <pkg> -c android.intent.category.LAUNCHER 1` |
+| `apk [variant] [module]` | Build with `./gradlew [<module>:]assemble<Variant>`, then reveal the newest APK under `<module>/build/outputs/apk/<flavor>/<buildType>/` in the platform file manager (Finder on macOS) |
 | `pidcat [package]` | `exec pidcat <pkg>` |
 | `logcat [package]` | `adb logcat -v color --pid=$(adb shell pidof -s <pkg>) '*:V'` |
 | `tlog [package]` | `exec tlog --filter package:<pkg>` |
 | `preview <file.kt>` | Render every `@Preview`, tile them into one PNG, open it in Zed |
 
 `variant` defaults to `debug`; omitting `package` triggers auto-detection.
+
+`module` is optional. When given (e.g. `zed-android-task run debug app`), gradle tasks are scoped to that module (`:app:assembleDebug :app:installDebug`) and package/APK detection reads that module's files. When omitted, unqualified root tasks run across all modules, preserving the original behavior.
 
 ### Variant parsing
 
@@ -76,8 +78,8 @@ If neither `debug` nor `release` can be split off the tail, the script errors ou
 
 ### Package detection
 
-1. `applicationId` in `defaultConfig` of `app/build.gradle.kts` or `app/build.gradle` (double or single quotes);
-2. fallback to `package="…"` in `app/src/main/AndroidManifest.xml` (legacy projects);
+1. `applicationId` in `defaultConfig` of `<module>/build.gradle.kts` or `<module>/build.gradle` (double or single quotes; `<module>` defaults to `app`);
+2. fallback to `package="…"` in `<module>/src/main/AndroidManifest.xml` (legacy projects);
 3. append the variant's `applicationIdSuffix`: from the matching flavor block under `productFlavors` plus the matching build type block under `buildTypes`.
 
 Flavor/build-type blocks are recognized in both Kotlin DSL (`create("name") { }`, `named("name") { }`) and Groovy DSL (`name { }`); suffixes may sit on the block's opening line or inside it. When detection fails, the error tells you to pass the package explicitly, e.g. `zed-android-task logcat com.example.app`.

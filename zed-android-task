@@ -5,12 +5,14 @@
 # entries work in any Android project -- no per-project config needed.
 #
 # Usage:
-#   zed-android-task {install|run|apk} [variant]
+#   zed-android-task {install|run|apk} [variant] [module]
 #   zed-android-task {pidcat|logcat|tlog} [package]
 #   zed-android-task preview <file.kt> [options]
 #
 # install/run/apk: variant defaults to "debug". For multi-flavor projects,
 #   pass the full variant name, e.g. "apiDevDebug", "productionRelease".
+#   module defaults to all modules (unqualified gradle tasks); pass a module
+#   name (e.g. "app", "app-smart") to target only that module.
 #
 # apk: build the variant without installing, then reveal the APK in the
 #   platform file manager (Finder on macOS).
@@ -214,9 +216,11 @@ parse_variant() {
 # --- Package detection ---
 
 # Detect the base applicationId from gradle files (defaultConfig block).
+# Usage: detect_base_package [module] (default: app)
 detect_base_package() {
-    local gradle_files=("app/build.gradle.kts" "app/build.gradle")
-    local manifest="app/src/main/AndroidManifest.xml"
+    local module="${1:-app}"
+    local gradle_files=("${module}/build.gradle.kts" "${module}/build.gradle")
+    local manifest="${module}/src/main/AndroidManifest.xml"
     local pkg=""
 
     for f in "${gradle_files[@]}"; do
@@ -244,19 +248,21 @@ detect_base_package() {
 
 # Compute the final package name for a given variant.
 # Uses base applicationId + applicationIdSuffix from flavor + build type.
+# Usage: compute_variant_package [module] (default: app)
 compute_variant_package() {
+    local module="${1:-app}"
     local gradle_file
-    if [[ -f "app/build.gradle.kts" ]]; then
-        gradle_file="app/build.gradle.kts"
-    elif [[ -f "app/build.gradle" ]]; then
-        gradle_file="app/build.gradle"
+    if [[ -f "${module}/build.gradle.kts" ]]; then
+        gradle_file="${module}/build.gradle.kts"
+    elif [[ -f "${module}/build.gradle" ]]; then
+        gradle_file="${module}/build.gradle"
     else
         echo ""  # fallback: return empty
         return
     fi
 
     local base_pkg
-    base_pkg=$(detect_base_package) || true
+    base_pkg=$(detect_base_package "$module") || true
     if [[ -z "$base_pkg" ]]; then
         echo ""
         return
@@ -779,11 +785,20 @@ reveal_file() {
 main() {
     local cmd="${1:-}"
     local arg="${2:-}"
+    local module="${3:-}"
 
     if [[ -z "$cmd" ]]; then
-        echo "Usage: zed-android-task {install|run|apk} [variant]" >&2
+        echo "Usage: zed-android-task {install|run|apk} [variant] [module]" >&2
         echo "       zed-android-task {pidcat|logcat|tlog} [package]" >&2
         echo "       zed-android-task preview <file.kt> [options]" >&2
+    fi
+
+    # Normalize module name: strip leading/trailing colons.
+    module="${module#:}"
+    module="${module%:}"
+    if [[ -n "$module" && ! -f "${module}/build.gradle" && ! -f "${module}/build.gradle.kts" ]]; then
+        echo "Error: module '$module' not found (no build.gradle or build.gradle.kts)" >&2
+        return 1
     fi
 
     case "$cmd" in
@@ -793,12 +808,17 @@ main() {
             parse_variant "$variant"
             detect_gradlew || return 1
 
+            local task_prefix=""
+            [[ -n "$module" ]] && task_prefix=":${module}:"
+            local assemble_task="${task_prefix}assemble${VARIANT_TASK_CAP}"
+            local install_task="${task_prefix}install${VARIANT_TASK_CAP}"
+
             if [[ "$cmd" == "install" ]]; then
-                exec "${GRADLEW[@]}" "assemble${VARIANT_TASK_CAP}" "install${VARIANT_TASK_CAP}"
+                exec "${GRADLEW[@]}" "$assemble_task" "$install_task"
             else
-                "${GRADLEW[@]}" "assemble${VARIANT_TASK_CAP}" "install${VARIANT_TASK_CAP}"
+                "${GRADLEW[@]}" "$assemble_task" "$install_task"
                 local pkg
-                pkg=$(compute_variant_package)
+                pkg=$(compute_variant_package "$module")
                 if [[ -z "$pkg" ]]; then
                     echo "Error: could not determine package name for variant '$variant'" >&2
                     exit 1
@@ -811,9 +831,11 @@ main() {
             parse_variant "$variant" || return 1
             detect_gradlew || return 1
 
-            "${GRADLEW[@]}" "assemble${VARIANT_TASK_CAP}" || exit 1
+            local task_prefix=""
+            [[ -n "$module" ]] && task_prefix=":${module}:"
+            "${GRADLEW[@]}" "${task_prefix}assemble${VARIANT_TASK_CAP}" || exit 1
 
-            local apk_dir="app/build/outputs/apk"
+            local apk_dir="${module:-app}/build/outputs/apk"
             if [[ -n "$VARIANT_FLAVOR" ]]; then
                 apk_dir="$apk_dir/$VARIANT_FLAVOR"
             fi
@@ -880,7 +902,7 @@ main() {
             do_preview "$@"
             ;;
         *)
-            echo "Usage: zed-android-task {install|run|apk} [variant]" >&2
+            echo "Usage: zed-android-task {install|run|apk} [variant] [module]" >&2
             echo "       zed-android-task {pidcat|logcat|tlog} [package]" >&2
             echo "       zed-android-task preview <file.kt> [options]" >&2
             exit 1
